@@ -491,3 +491,13 @@ section.desfile { padding-bottom: 0; }
 }
 .carro-palco .estudio:fullscreen { width: 100vw; }
 .carro-palco .estudio:fullscreen .quadros { -webkit-mask-image: none; mask-image: none; }
+
+/* Desfile: todos os carros na mesma moldura (8:3, mesmo chão) e o texto com altura fixa, para nada pular de lugar */
+.vaga img { width: min(100%, 1150px); height: auto; max-height: 100%; aspect-ratio: 8 / 3; object-fit: contain; object-position: 50% 100%; }
+.pista { height: auto; aspect-ratio: 8 / 3; max-height: calc(100svh - 72px - 260px); min-height: 180px; width: min(100% - 2 * var(--gutter), 1150px); }
+.vaga { padding: 0; }
+.leg-desfile .nome-carro .modelo-nome { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legendas { display: grid; min-height: 0; }
+.leg-desfile { grid-area: 1 / 1; }
+.leg-desfile[hidden] { display: block !important; visibility: hidden; }
+@media (max-width: 760px) { .pista { width: 100%; max-height: none; } }
