@@ -77,6 +77,26 @@ button { font: inherit; color: inherit; }
 .dial .ponteiro { stroke: var(--pintura); stroke-width: 3; stroke-linecap: round; }
 .dial .centro { fill: var(--pintura); }
 .dial .rotulo { white-space: nowrap; }
+.estudio { cursor: auto; }
+.estudio .quadros { cursor: grab; touch-action: pan-y; transition: transform .35s cubic-bezier(.2, .7, .2, 1); transform-origin: 50% 50%; }
+.estudio.arrastando .quadros { cursor: grabbing; transition: none; }
+.estudio.com-zoom .quadros { cursor: move; touch-action: none; }
+.estudio.com-zoom .quadros::after { opacity: 0; }
+
+/* Lupa, tela cheia e 3D: canto inferior direito do palco */
+.ferramentas { position: absolute; right: clamp(12px, 3vw, 28px); bottom: 18px; z-index: 3; display: flex; gap: 8px; }
+.ferr { min-width: 44px; height: 44px; padding: 0 12px; display: grid; place-items: center; background: rgba(7, 7, 7, .6); border: 1px solid #3a3a3a; border-radius: 4px; cursor: pointer; color: var(--luz); font-weight: 600; font-size: 15px; }
+.ferr:hover { border-color: var(--luz); }
+.ferr[aria-pressed="true"] { background: var(--luz); color: var(--preto); border-color: var(--luz); }
+.ferr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.estudio:fullscreen { display: grid; place-items: center; width: 100vw; height: 100vh; padding: 0; background: var(--preto); }
+.estudio:fullscreen .quadros { width: min(100vw, 150vh) !important; min-width: 0 !important; max-height: none; -webkit-mask-image: none !important; mask-image: none !important; }
+/* 3D: o palco do splat cobre o giro; as fotos voltam quando desliga */
+.palco-3d { position: absolute; inset: 0; z-index: 2; display: none; place-items: center; background: radial-gradient(ellipse at 50% 60%, #1b1b1b, var(--preto) 70%); }
+.palco-3d canvas { width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
+.palco-3d .carregando { color: var(--prata); }
+.estudio.modo-3d .palco-3d { display: grid; }
+.estudio.modo-3d .dial, .estudio.modo-3d .bt-zoom { visibility: hidden; }
 
 /* ---------- Home ---------- */
 /* A foto inteira (com o teto de hexágonos), do tamanho que couber na tela, dissolvendo nas laterais
@@ -102,33 +122,62 @@ button { font: inherit; color: inherit; }
   .capa-acoes .bts { justify-content: flex-start; width: 100%; }
   .capa-acoes .bt { flex: 1; }
   .dial { bottom: 8px; }
+  .ferramentas { bottom: auto; top: 10px; right: 10px; }
 }
 
 section { padding-block: clamp(64px, 9vw, 120px); }
 h2 { font-weight: 300; font-size: clamp(30px, 4.4vw, 52px); line-height: 1.08; color: var(--luz); margin: 0 0 14px; letter-spacing: -.01em; max-width: 20ch; }
 .sub { max-width: 60ch; margin: 0 0 32px; color: var(--prata); }
 
-/* Estoque em lista (não em cards iguais) */
+/* Estoque: filtros */
 .filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
 .filtros button { background: none; border: 1px solid #333; border-radius: 4px; padding: 8px 14px; min-height: 40px; cursor: pointer; color: var(--prata); font-size: 15px; }
 .filtros button[aria-pressed="true"] { border-color: var(--luz); color: var(--luz); }
 .filtros label { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 15px; }
 .filtros select { background: var(--grafite-2); color: var(--luz); border: 1px solid #333; border-radius: 4px; padding: 8px 10px; min-height: 40px; font: inherit; font-size: 15px; }
-.lista { list-style: none; margin: 0; padding: 0; border-top: 1px solid #222; }
-.lista li { border-bottom: 1px solid #222; }
-.lista a { display: grid; grid-template-columns: 168px 1fr auto; gap: 24px; align-items: center; padding: 14px 0; text-decoration: none; }
-.lista img { width: 168px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 3px; background: var(--grafite-2); }
-.lista .m { display: block; font-weight: 300; font-size: 15px; letter-spacing: .03em; }
-.lista .n { display: block; font-weight: 600; font-size: 21px; color: var(--luz); line-height: 1.2; }
-.lista .d { display: flex; gap: 18px; font-size: 15px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.lista .p { font-weight: 600; font-size: 19px; color: var(--luz); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lista a:hover .n { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+/* Vitrine: cada carro com a foto do estúdio grande, como numa revista de carros, sem caixinhas.
+   Dois por fileira e, a cada cinco, um na largura toda (o JS mantém o ritmo ao filtrar). */
+.vitrine { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(40px, 5vw, 72px) clamp(20px, 3vw, 40px); }
+.vitrine li.largo { grid-column: 1 / -1; }
+.vitrine a { display: block; text-decoration: none; color: inherit; }
+.vitrine .foto { display: block; position: relative; overflow: hidden; border-radius: 2px; background: var(--grafite-2); }
+.vitrine .foto img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; transition: transform .7s cubic-bezier(.2, .7, .2, 1), filter .7s; filter: brightness(.94); }
+.vitrine .largo .foto img { aspect-ratio: 21 / 9; object-position: 50% 62%; }
+.vitrine a:hover .foto img, .vitrine a:focus-visible .foto img { transform: scale(1.035); filter: brightness(1.04); }
+.vitrine .selos { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+.vitrine .selos span { background: rgba(7, 7, 7, .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--luz); font-size: 13px; line-height: 1; padding: 7px 10px; border-radius: 2px; }
+.vitrine .leg { display: grid; grid-template-columns: 1fr auto; gap: 2px 24px; align-items: baseline; padding-top: 16px; }
+.vitrine .nm { min-width: 0; }
+.vitrine .m { display: block; font-weight: 300; font-size: 16px; letter-spacing: .04em; color: var(--prata); }
+.vitrine .n { display: block; font-weight: 700; font-size: clamp(24px, 2.4vw, 32px); line-height: 1.08; color: var(--luz); letter-spacing: -.005em; text-wrap: balance; }
+.vitrine .largo .n { font-size: clamp(30px, 4vw, 52px); }
+.vitrine .p { font-weight: 600; font-size: clamp(18px, 1.7vw, 22px); color: var(--luz); font-variant-numeric: tabular-nums; white-space: nowrap; align-self: end; }
+.vitrine .d { grid-column: 1 / -1; display: flex; gap: 20px; margin-top: 6px; font-size: 15px; color: var(--nevoa); font-variant-numeric: tabular-nums; }
+.vitrine a:hover .n { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.vitrine.curta { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 760px) {
+  .vitrine, .vitrine.curta { grid-template-columns: 1fr; gap: 44px; }
+  .vitrine .largo .foto img { aspect-ratio: 3 / 2; }
+  .vitrine .leg { grid-template-columns: 1fr; }
+  .vitrine .p { align-self: start; margin-top: 4px; }
+}
+
+/* Em movimento: vídeos do canal da CND, a capa vira o player no clique */
+.movimento { padding-bottom: 0; }
+.videos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 32px 24px; }
+.videos p { margin: 12px 0 2px; color: var(--luz); font-size: 17px; line-height: 1.35; }
+.videos .ir { font-size: 15px; color: var(--prata); text-underline-offset: 4px; }
+.videos .ir:hover { color: var(--luz); }
+button.yt, .yt-player { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: 2px; overflow: hidden; background: var(--grafite-2); }
+button.yt { position: relative; cursor: pointer; }
+button.yt img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.82); transition: filter .3s; }
+button.yt:hover img { filter: brightness(1); }
+button.yt .play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 68px; height: 68px; border-radius: 50%; background: rgba(7, 7, 7, .7); border: 1px solid rgba(242, 245, 247, .5); display: grid; place-items: center; }
+button.yt .play svg { width: 26px; height: 26px; fill: var(--luz); margin-left: 3px; }
+.posts-ig { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.posts-ig .instagram-media { min-width: 300px !important; max-width: 400px !important; flex: 1; }
 .mais { margin-top: 24px; }
 @media (max-width: 640px) {
-  .lista a { grid-template-columns: 112px 1fr; gap: 14px; }
-  .lista img { width: 112px; }
-  .lista .n { font-size: 18px; }
-  .lista .p { grid-column: 2; font-size: 17px; margin-top: -8px; }
   .filtros label { margin-left: 0; width: 100%; }
 }
 

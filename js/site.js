@@ -5,21 +5,17 @@
   const reduz = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const raiz = document.body.dataset.raiz || "";
 
-  /* Carros com giro montado a partir das fotos da plataforma (ordem dos ângulos conferida à mão).
-     Com 36 fotos por carro (uma a cada 10°) o giro fica contínuo; aqui são os 6 ângulos que já existem. */
-  const GIROS = {
-    "17095": { pasta: "img/huracan-sto/", quadros: ["giro-1", "giro-2", "giro-3", "giro-4", "giro-5", "giro-6"], pintura: "#9acb3c" },
-  };
-
   /* Menu do celular */
   const topo = document.querySelector(".topo"), mb = document.querySelector(".menu-bt");
   if (mb) mb.addEventListener("click", () => { const a = topo.classList.toggle("aberto"); mb.setAttribute("aria-expanded", a); });
 
   /* ---------- Giro ----------
+     A configuração de cada carro vem no HTML (data-giro, gerado a partir de midia.json): pasta, quadros e cor.
      Pilha de fotos; a posição p (0..n) vem do arraste. Entre dois ângulos a foto seguinte entra por
-     transparência, então o arraste é contínuo mesmo com poucas fotos. Solta com inércia. */
+     transparência, então o arraste é contínuo com 6 fotos e fica liso com 36 ou 72 (vídeo da plataforma).
+     Zoom: duplo clique/toque ou a lupa; com zoom, arrastar passeia pela foto em vez de girar. */
   function montarGiro(el, giro) {
-    const n = giro.quadros.length, pasta = raiz + giro.pasta;
+    const n = giro.quadros.length, pasta = giro.pasta;
     const q = el.querySelector(".quadros");
     const alt = q.querySelector("img")?.alt || "";
     q.innerHTML = giro.quadros.map((f, i) =>
@@ -28,47 +24,91 @@
     const ponteiro = el.querySelector(".ponteiro"), rot = el.querySelector(".dial .rotulo");
     el.style.setProperty("--pintura", giro.pintura);
     document.documentElement.style.setProperty("--pintura", giro.pintura);
-    el.tabIndex = 0; el.setAttribute("role", "slider"); el.setAttribute("aria-label", "Girar o carro (setas esquerda e direita)");
-    el.setAttribute("aria-valuemin", 0); el.setAttribute("aria-valuemax", 360);
-    let p = 0, vel = 0, raf = 0, x0 = null, ult = 0, tUlt = 0;
+    q.tabIndex = 0; q.setAttribute("role", "slider"); q.setAttribute("aria-label", "Girar o carro (setas esquerda e direita)");
+    q.setAttribute("aria-valuemin", 0); q.setAttribute("aria-valuemax", 360);
+    let p = 0, vel = 0, raf = 0, x0 = null, y0 = 0, ult = 0, tUlt = 0, moveu = false;
+    let zoom = 1, tx = 0, ty = 0, tx0 = 0, ty0 = 0;
     const mod = (x) => ((x % n) + n) % n;
     function pinta() {
       const a = mod(p), i = Math.floor(a), f = a - i, j = (i + 1) % n;
       imgs.forEach((im, k) => { im.style.opacity = k === i ? 1 : k === j ? f : 0; });
       const graus = Math.round(a / n * 360) % 360;
       ponteiro.setAttribute("transform", `rotate(${graus} 26 26)`);
-      el.setAttribute("aria-valuenow", graus);
+      q.setAttribute("aria-valuenow", graus);
+      q.setAttribute("aria-valuetext", `${graus} graus`);
     }
-    pinta();
-    const porPx = () => n / Math.max(el.clientWidth * 0.9, 320); // uma volta ≈ largura do palco
-    el.addEventListener("pointerdown", (e) => {
-      if (e.button) return;
-      cancelAnimationFrame(raf); x0 = ult = e.clientX; tUlt = performance.now(); vel = 0;
-      el.setPointerCapture(e.pointerId); el.classList.add("arrastando"); rot.textContent = "Girando";
+    function aplicaZoom() {
+      // limita o passeio para a foto nunca sair do palco
+      const lx = (q.clientWidth * (zoom - 1)) / 2, ly = (q.clientHeight * (zoom - 1)) / 2;
+      tx = Math.max(-lx, Math.min(lx, tx)); ty = Math.max(-ly, Math.min(ly, ty));
+      q.style.transform = zoom > 1 ? `translate(${tx}px, ${ty}px) scale(${zoom})` : "";
+      el.classList.toggle("com-zoom", zoom > 1);
+      btZoom?.setAttribute("aria-pressed", zoom > 1);
+      btZoom?.setAttribute("aria-label", zoom > 1 ? "Afastar" : "Aproximar");
+      if (zoom > 1) imgs.forEach((im) => (im.sizes = "200vw")); // pede a foto de 1600 px
+      rot.textContent = zoom > 1 ? "Arraste para ver de perto" : "Arraste para girar";
+    }
+    const btZoom = el.querySelector(".bt-zoom"), btTela = el.querySelector(".bt-tela");
+    function alternaZoom(cx, cy) {
+      cancelAnimationFrame(raf);
+      if (zoom > 1) { zoom = 1; tx = ty = 0; }
+      else {
+        zoom = 2.4;
+        const r = q.getBoundingClientRect(); // aproxima no ponto clicado
+        tx = cx == null ? 0 : (r.width / 2 - (cx - r.left)) * (zoom - 1);
+        ty = cy == null ? 0 : (r.height / 2 - (cy - r.top)) * (zoom - 1);
+      }
+      aplicaZoom();
+    }
+    btZoom?.addEventListener("click", () => alternaZoom());
+    q.addEventListener("dblclick", (e) => alternaZoom(e.clientX, e.clientY));
+    btTela?.addEventListener("click", () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
     });
-    el.addEventListener("pointermove", (e) => {
+    if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) btTela?.remove();
+    document.addEventListener("fullscreenchange", () => { zoom = 1; tx = ty = 0; aplicaZoom(); });
+    pinta();
+    const porPx = () => n / Math.max(q.clientWidth * 0.9, 320); // uma volta ≈ largura do palco
+    let toque = 0;
+    q.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      // duplo toque no celular (o dblclick não dispara em toque)
+      if (e.pointerType === "touch") { const t = performance.now(); if (t - toque < 300) { alternaZoom(e.clientX, e.clientY); toque = 0; return; } toque = t; }
+      cancelAnimationFrame(raf); x0 = ult = e.clientX; y0 = e.clientY; tx0 = tx; ty0 = ty; tUlt = performance.now(); vel = 0; moveu = false;
+      q.setPointerCapture(e.pointerId); el.classList.add("arrastando");
+      if (zoom === 1) rot.textContent = "Girando";
+    });
+    q.addEventListener("pointermove", (e) => {
       if (x0 === null) return;
+      moveu = true;
+      if (zoom > 1) { tx = tx0 + (e.clientX - x0); ty = ty0 + (e.clientY - y0); aplicaZoom(); return; }
       const agora = performance.now(), dx = e.clientX - ult;
       p -= dx * porPx(); vel = (-dx * porPx() / Math.max(agora - tUlt, 1)) * 16;
       ult = e.clientX; tUlt = agora; pinta();
     });
     const solta = () => {
-      if (x0 === null) return; x0 = null; el.classList.remove("arrastando"); rot.textContent = "Arraste para girar";
-      if (reduz) return;
+      if (x0 === null) return; x0 = null; el.classList.remove("arrastando");
+      if (zoom > 1) return;
+      rot.textContent = "Arraste para girar";
+      if (reduz || !moveu) return;
       const inercia = () => { vel *= 0.92; p += vel; pinta(); if (Math.abs(vel) > 0.002) raf = requestAnimationFrame(inercia); };
       raf = requestAnimationFrame(inercia);
     };
-    el.addEventListener("pointerup", solta); el.addEventListener("pointercancel", solta);
-    el.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      e.preventDefault(); cancelAnimationFrame(raf); p = Math.round(p) + (e.key === "ArrowRight" ? 1 : -1); pinta();
+    q.addEventListener("pointerup", solta); q.addEventListener("pointercancel", solta);
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault(); cancelAnimationFrame(raf); p = Math.round(p) + (e.key === "ArrowRight" ? 1 : -1); pinta();
+      } else if (e.key === "+" || e.key === "-" || e.key === "Escape") {
+        if ((e.key === "+") !== (zoom > 1) || (e.key === "Escape" && zoom > 1)) alternaZoom();
+      }
     });
     // A única animação automática do site: uma volta inteira ao abrir, para mostrar que dá para girar.
     if (!reduz) {
       const comeca = () => {
         const ini = performance.now(), dur = 2600;
         const volta = (t) => {
-          if (x0 !== null) return;
+          if (x0 !== null || zoom > 1) return;
           const k = Math.min((t - ini) / dur, 1), ease = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
           p = ease * n; pinta(); if (k < 1) raf = requestAnimationFrame(volta);
         };
@@ -77,7 +117,76 @@
       Promise.all(imgs.map((im) => (im.loading = "eager", im.decode().catch(() => {})))).then(() => setTimeout(comeca, 300));
     }
   }
-  document.querySelectorAll(".estudio[data-id]").forEach((el) => { const g = GIROS[el.dataset.id]; if (g) montarGiro(el, g); else el.querySelector(".dial")?.remove(); });
+  document.querySelectorAll(".estudio[data-giro]").forEach((el) => {
+    try { montarGiro(el, JSON.parse(el.dataset.giro)); } catch (err) { el.querySelector(".dial")?.remove(); }
+  });
+
+  /* ---------- 3D (Gaussian Splatting) ----------
+     Só quando o carro tem um arquivo .spz/.ply em midia.json. three.js e Spark (World Labs, MIT) são baixados
+     no primeiro clique no botão "3D", nunca antes: a página continua leve para quem só quer ver as fotos. */
+  document.querySelectorAll(".estudio[data-splat] .bt-3d").forEach((bt) => {
+    const el = bt.closest(".estudio");
+    let palco3d = null;
+    bt.addEventListener("click", async () => {
+      const liga = bt.getAttribute("aria-pressed") !== "true";
+      bt.setAttribute("aria-pressed", liga);
+      el.classList.toggle("modo-3d", liga);
+      if (!liga || palco3d) return;
+      palco3d = document.createElement("div");
+      palco3d.className = "palco-3d";
+      palco3d.innerHTML = '<p class="carregando">Carregando o carro em 3D…</p>';
+      el.appendChild(palco3d);
+      try {
+        const THREE = await import("three");
+        const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+        const { SparkRenderer, SplatMesh } = await import("@sparkjsdev/spark");
+        const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        const scene = new THREE.Scene();
+        scene.add(new SparkRenderer({ renderer }));
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+        camera.position.set(0, 0.6, 3.2);
+        const splat = new SplatMesh({ url: el.dataset.splat });
+        splat.quaternion.set(1, 0, 0, 0); // splats de celular costumam vir de cabeça para baixo
+        scene.add(splat);
+        const ctl = new OrbitControls(camera, renderer.domElement);
+        Object.assign(ctl, { enableDamping: true, autoRotate: !reduz, autoRotateSpeed: 0.8, minDistance: 1, maxDistance: 8, enablePan: false });
+        ctl.addEventListener("start", () => (ctl.autoRotate = false));
+        const ajusta = () => { const w = palco3d.clientWidth, h = palco3d.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+        new ResizeObserver(ajusta).observe(palco3d);
+        palco3d.replaceChildren(renderer.domElement);
+        renderer.domElement.setAttribute("aria-label", "Carro em 3D: arraste para girar, role ou pince para aproximar");
+        renderer.domElement.setAttribute("role", "img");
+        ajusta();
+        renderer.setAnimationLoop(() => { if (el.classList.contains("modo-3d")) { ctl.update(); renderer.render(scene, camera); } });
+      } catch (err) {
+        palco3d.innerHTML = '<p class="carregando">Não deu para abrir o 3D neste aparelho. As fotos continuam aqui.</p>';
+        console.warn(err);
+      }
+    });
+  });
+
+  /* ---------- Vídeos do YouTube: só a capa até o clique; aí entra o player (sem cookies) já tocando, com som ---------- */
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button.yt[data-yt]"); if (!b) return;
+    const f = document.createElement("iframe");
+    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(b.dataset.yt)}?autoplay=1&rel=0&playsinline=1`;
+    f.title = b.getAttribute("aria-label").replace(/^Assistir: /, "");
+    f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    f.allowFullscreen = true;
+    f.className = "yt-player";
+    b.replaceWith(f);
+  });
+
+  /* ---------- Posts do Instagram: o script oficial de incorporação só carrega quando a seção aparece ---------- */
+  const ig = document.querySelector(".instagram-media");
+  if (ig) {
+    const carrega = () => { const s = document.createElement("script"); s.src = "https://www.instagram.com/embed.js"; s.async = true; document.body.appendChild(s); };
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); carrega(); } }, { rootMargin: "400px" });
+      io.observe(ig);
+    } else carrega();
+  }
 
   /* ---------- Estoque: filtro por marca, ordenação e "mostrar mais" sobre a lista que já está no HTML ---------- */
   const lista = document.getElementById("lista");
@@ -90,7 +199,8 @@
     function desenha() {
       const xs = itens.filter((li) => !marca || li.dataset.marca === marca).sort(ord[ordem]);
       itens.forEach((li) => (li.hidden = true));
-      xs.forEach((li, i) => { lista.appendChild(li); li.hidden = i >= mostrar; });
+      // ritmo da vitrine: dois carros lado a lado, e a cada cinco um ocupa a largura toda
+      xs.forEach((li, i) => { lista.appendChild(li); li.hidden = i >= mostrar; li.classList.toggle("largo", (i + 1) % 5 === 0); });
       mais.hidden = xs.length <= mostrar;
       mais.textContent = "Mostrar mais " + Math.min(12, xs.length - mostrar) + " carros";
     }
@@ -108,7 +218,7 @@
   // transição de elemento compartilhado: a foto clicada vira o palco da página do carro
   // (o nome tem que ser único na página: tira da foto do palco antes de dar à miniatura clicada)
   document.addEventListener("click", (e) => {
-    const a = e.target.closest(".lista a"); if (!a) return;
+    const a = e.target.closest(".vitrine a"); if (!a) return;
     document.querySelectorAll("img").forEach((im) => { if (im.style.viewTransitionName) im.style.viewTransitionName = "none"; });
     a.querySelector("img").style.viewTransitionName = "carro";
   });
