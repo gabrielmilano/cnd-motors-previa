@@ -240,33 +240,150 @@
     } else carrega();
   }
 
-  /* ---------- Estoque: filtro por marca, ordenação e "mostrar mais" sobre a lista que já está no HTML ---------- */
+  /* ---------- Estoque: filtro por marca e preço, ordenação e "mostrar mais" sobre a lista que já está no HTML.
+     Os links do menu (?marca=Ferrari, ?faixa=acima-1mi) chegam aqui pela URL. ---------- */
   const lista = document.getElementById("lista");
   if (lista) {
     const itens = [...lista.children], fil = document.getElementById("filtro-marcas"), mais = document.getElementById("mais");
-    let marca = "", ordem = "preco-desc", mostrar = 12;
+    const selFaixa = document.getElementById("faixa"), selOrdem = document.getElementById("ordem"), vazio = document.getElementById("vazio");
+    const palavra = lista.dataset.palavra || "carros";
+    const q = new URLSearchParams(location.search);
+    let marca = q.get("marca") || "", faixa = q.get("faixa") || "", ordem = "preco-desc", mostrar = 12;
     const v = (li, k) => +li.dataset[k];
     const ord = { "preco-desc": (a, b) => v(b, "preco") - v(a, "preco"), "preco-asc": (a, b) => v(a, "preco") - v(b, "preco"),
       novo: (a, b) => v(b, "ano") - v(a, "ano") || v(b, "preco") - v(a, "preco"), km: (a, b) => v(a, "km") - v(b, "km") };
+    const naFaixa = (li) => {
+      if (!faixa) return true;
+      if (faixa === "zero") return v(li, "km") === 0;
+      const f = (window.FAIXAS || {})[faixa]; return !f || (v(li, "preco") >= f[0] && v(li, "preco") < f[1]);
+    };
     function desenha() {
-      const xs = itens.filter((li) => !marca || li.dataset.marca === marca).sort(ord[ordem]);
+      const xs = itens.filter((li) => (!marca || li.dataset.marca === marca) && naFaixa(li)).sort(ord[ordem]);
       itens.forEach((li) => (li.hidden = true));
-      // ritmo da vitrine: dois carros lado a lado, e a cada cinco um ocupa a largura toda
+      // ritmo da vitrine: dois lado a lado, e a cada cinco um ocupa a largura toda
       xs.forEach((li, i) => { lista.appendChild(li); li.hidden = i >= mostrar; li.classList.toggle("largo", (i + 1) % 5 === 0); });
       mais.hidden = xs.length <= mostrar;
-      mais.textContent = "Mostrar mais " + Math.min(12, xs.length - mostrar) + " carros";
+      mais.textContent = `Mostrar mais ${Math.min(12, xs.length - mostrar)} ${palavra}`;
+      if (vazio) vazio.hidden = xs.length > 0;
     }
-    fil.hidden = false; document.getElementById("ordem-rot").hidden = false;
-    fil.addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-m]"); if (!b) return;
-      marca = b.dataset.m; mostrar = 12;
-      fil.querySelectorAll("button[data-m]").forEach((x) => x.setAttribute("aria-pressed", x === b));
-      desenha();
-    });
-    document.getElementById("ordem").addEventListener("change", (e) => { ordem = e.target.value; mostrar = 12; desenha(); });
+    if (fil) {
+      fil.hidden = false; document.getElementById("ordem-rot").hidden = false; document.getElementById("faixa-rot").hidden = false;
+      const marcaBt = () => fil.querySelectorAll("button[data-m]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.m === marca));
+      if (![...fil.querySelectorAll("button[data-m]")].some((x) => x.dataset.m === marca)) marca = "";
+      marcaBt(); selFaixa.value = faixa;
+      // marca vinda do menu: rola só a fileira de marcas (na horizontal) até o botão escolhido
+      const escolhido = marca && fil.querySelector(`button[aria-pressed="true"]`);
+      if (escolhido) fil.scrollLeft = escolhido.offsetLeft - fil.clientWidth / 2 + escolhido.offsetWidth / 2;
+      fil.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-m]"); if (!b) return;
+        marca = b.dataset.m; mostrar = 12; marcaBt(); desenha();
+      });
+      selFaixa.addEventListener("change", (e) => { faixa = e.target.value; mostrar = 12; desenha(); });
+      selOrdem.addEventListener("change", (e) => { ordem = e.target.value; mostrar = 12; desenha(); });
+    }
     mais.addEventListener("click", () => { mostrar += 12; desenha(); });
     desenha();
   }
+
+  /* ---------- Desfile (topo da página inicial) ----------
+     Os carros passam sozinhos, um a cada 5 s, mesmo com a página esquecida aberta. Para quando a pessoa passa o
+     mouse, usa o teclado, arrasta ou aperta pausa; volta sozinho depois. Com "reduzir movimento" ligado, troca
+     por transparência em vez de deslizar. */
+  const pista = document.getElementById("pista");
+  if (pista) {
+    const vagas = [...pista.querySelectorAll(".vaga")], legs = [...document.querySelectorAll(".leg-desfile")];
+    const n = vagas.length, cont = document.getElementById("desfile-n"), ver = document.getElementById("desfile-ver");
+    const btPausa = document.getElementById("desfile-pausa"), sec = pista.closest(".desfile"), barra = sec.querySelector(".tempo span");
+    const DUR = 5000;
+    let atual = 0, pausado = false, segurando = false, timer = 0, ini = 0, restante = DUR, x0 = null, dx = 0;
+    if (reduz) sec.classList.add("suave");
+    function vai(i, dir = 1) {
+      i = (i + n) % n; if (i === atual) return;
+      const de = vagas[atual], para = vagas[i];
+      vagas.forEach((v) => v.classList.remove("sai-esq", "sai-dir", "entra-esq", "entra-dir"));
+      de.classList.remove("on"); de.classList.add(dir > 0 ? "sai-esq" : "sai-dir"); de.tabIndex = -1;
+      para.classList.add(dir > 0 ? "entra-dir" : "entra-esq");
+      void para.offsetWidth; // aplica a posição de entrada antes de animar
+      para.classList.add("on"); para.classList.remove("entra-dir", "entra-esq"); para.tabIndex = 0;
+      para.querySelectorAll("img").forEach((im) => (im.loading = "eager"));
+      legs[atual].hidden = true; legs[i].hidden = false; legs[i].classList.remove("on"); void legs[i].offsetWidth; legs[i].classList.add("on");
+      atual = i; cont.textContent = i + 1; ver.href = para.href;
+      vagas[(i + 1) % n].querySelector("img").loading = "eager"; // já baixa o próximo
+      reinicia();
+    }
+    function reinicia() { restante = DUR; agenda(); }
+    function agenda() {
+      clearTimeout(timer); barra.style.transition = "none"; barra.style.transform = `scaleX(${1 - restante / DUR})`;
+      if (pausado || segurando || document.hidden) return;
+      void barra.offsetWidth; barra.style.transition = `transform ${restante}ms linear`; barra.style.transform = "scaleX(1)";
+      ini = performance.now(); timer = setTimeout(() => vai(atual + 1), restante);
+    }
+    function segura(s) {
+      if (s === segurando) return;
+      if (s && !pausado) restante = Math.max(0, restante - (performance.now() - ini));
+      segurando = s; agenda();
+    }
+    document.getElementById("desfile-prox").addEventListener("click", () => vai(atual + 1, 1));
+    document.getElementById("desfile-ant").addEventListener("click", () => vai(atual - 1, -1));
+    btPausa.addEventListener("click", () => {
+      pausado = !pausado; btPausa.setAttribute("aria-pressed", pausado);
+      btPausa.setAttribute("aria-label", pausado ? "Continuar o desfile" : "Pausar o desfile");
+      if (pausado) restante = Math.max(0, restante - (performance.now() - ini));
+      agenda();
+    });
+    sec.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") segura(true); });
+    sec.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") segura(false); });
+    sec.addEventListener("focusin", () => segura(true));
+    sec.addEventListener("focusout", (e) => { if (!sec.contains(e.relatedTarget)) segura(false); });
+    sec.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { e.preventDefault(); vai(atual + 1, 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); vai(atual - 1, -1); }
+    });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) segura(true); else { segurando = false; agenda(); } });
+    // arrastar (mouse ou dedo): o carro acompanha; soltou com mais de 60 px, troca
+    pista.addEventListener("pointerdown", (e) => { if (e.button) return; x0 = e.clientX; dx = 0; segura(true); });
+    pista.addEventListener("pointermove", (e) => {
+      if (x0 === null) return; dx = e.clientX - x0;
+      if (Math.abs(dx) > 6) { pista.setPointerCapture(e.pointerId); pista.classList.add("arrastando"); vagas[atual].style.translate = `${dx}px 0`; }
+    });
+    const solta = () => {
+      if (x0 === null) return; x0 = null; pista.classList.remove("arrastando"); vagas[atual].style.translate = "";
+      if (Math.abs(dx) > 60) vai(atual + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+      segura(false);
+    };
+    pista.addEventListener("pointerup", solta); pista.addEventListener("pointercancel", solta);
+    pista.addEventListener("click", (e) => { if (Math.abs(dx) > 6) { e.preventDefault(); dx = 0; } }, true); // arrastar não abre o carro
+    agenda();
+  }
+
+  /* ---------- Submenus do topo (Estoque e Serviços): clique/toque abre; Esc ou clique fora fecha ---------- */
+  document.querySelectorAll(".topo .submenu > button").forEach((bt) => {
+    bt.addEventListener("click", () => {
+      const abre = bt.getAttribute("aria-expanded") !== "true";
+      document.querySelectorAll(".topo .submenu > button").forEach((x) => x.setAttribute("aria-expanded", false));
+      bt.setAttribute("aria-expanded", abre);
+    });
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".topo .submenu")) document.querySelectorAll(".topo .submenu > button").forEach((x) => x.setAttribute("aria-expanded", false)); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll(".topo .submenu > button").forEach((x) => x.setAttribute("aria-expanded", false)); });
+
+  /* ---------- Formulários: viram uma mensagem no WhatsApp da CND ---------- */
+  document.querySelectorAll("form.form-zap").forEach((f) => {
+    const q = new URLSearchParams(location.search), veic = q.get("veiculo");
+    if (veic && f.veiculo) { const op = [...f.veiculo.options].find((o) => o.value.startsWith(veic)); if (op) f.veiculo.value = op.value; }
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!f.reportValidity()) return;
+      const linhas = [`*${f.dataset.assunto}* (pelo site)`];
+      f.querySelectorAll("input, select, textarea").forEach((c) => {
+        if (!c.name || (c.type === "radio" && !c.checked) || !c.value.trim()) return;
+        const rot = c.type === "radio" ? c.closest("fieldset").querySelector("legend").textContent : c.closest("label").querySelector(".rot").textContent;
+        linhas.push(`${rot}: ${c.value.trim()}`);
+      });
+      window.open(`https://wa.me/${f.dataset.zap}?text=${encodeURIComponent(linhas.join("\n"))}`, "_blank", "noopener");
+    });
+  });
+
   // transição de elemento compartilhado: a foto clicada vira o palco da página do carro
   // (o nome tem que ser único na página: tira da foto do palco antes de dar à miniatura clicada)
   document.addEventListener("click", (e) => {
