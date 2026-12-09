@@ -7,7 +7,15 @@
 
   /* Menu do celular */
   const topo = document.querySelector(".topo"), mb = document.querySelector(".menu-bt");
-  if (mb) mb.addEventListener("click", () => { const a = topo.classList.toggle("aberto"); mb.setAttribute("aria-expanded", a); });
+  if (mb) {
+    const fecha = () => { topo.classList.remove("aberto"); mb.setAttribute("aria-expanded", false); mb.setAttribute("aria-label", "Abrir menu"); };
+    mb.addEventListener("click", () => {
+      const a = topo.classList.toggle("aberto");
+      mb.setAttribute("aria-expanded", a); mb.setAttribute("aria-label", a ? "Fechar menu" : "Abrir menu");
+    });
+    topo.addEventListener("click", (e) => { if (e.target.closest("ul a")) fecha(); }); // link da mesma página: fecha e rola
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecha(); });
+  }
 
   /* ---------- Giro ----------
      A configuração de cada carro vem no HTML (data-giro, gerado a partir de midia.json): pasta, quadros e cor.
@@ -170,6 +178,43 @@
       abrir3d(palco3d, el.dataset.splat, () => el.classList.contains("modo-3d"));
     });
   });
+  /* Modelo 3D em malha (GLB): <model-viewer> do Google (Apache 2.0), baixado só no clique.
+     Gira com o dedo, aproxima e, no celular, mostra o carro em tamanho real pela câmera (realidade aumentada). */
+  document.querySelectorAll(".estudio[data-glb] .bt-3d").forEach((bt) => {
+    const el = bt.closest(".estudio");
+    let palco3d = null;
+    bt.addEventListener("click", () => {
+      const liga = bt.getAttribute("aria-pressed") !== "true";
+      bt.setAttribute("aria-pressed", liga);
+      el.classList.toggle("modo-3d", liga);
+      if (!liga || palco3d) return;
+      palco3d = document.createElement("div");
+      palco3d.className = "palco-3d";
+      palco3d.innerHTML = '<p class="carregando">Carregando o carro em 3D…</p>';
+      el.appendChild(palco3d);
+      if (!customElements.get("model-viewer")) {
+        const s = document.createElement("script");
+        s.type = "module"; s.src = "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js";
+        document.head.appendChild(s);
+      }
+      const mv = document.createElement("model-viewer");
+      Object.entries({
+        src: el.dataset.glb, alt: `${el.dataset.nome || "Carro"} em 3D`, "camera-controls": "", "touch-action": "pan-y",
+        "shadow-intensity": "1", exposure: "1", "tone-mapping": "neutral", "environment-image": "neutral",
+        "camera-orbit": "35deg 75deg 105%", "interaction-prompt": "none", ar: "", "ar-modes": "webxr scene-viewer quick-look", "ar-scale": "auto",
+      }).forEach(([k, v]) => mv.setAttribute(k, v));
+      if (!reduz) mv.setAttribute("auto-rotate", "");
+      mv.innerHTML = '<button slot="ar-button" class="bt luz bt-ar" type="button">Ver na sua garagem</button>';
+      mv.addEventListener("load", () => palco3d.querySelector(".carregando")?.remove());
+      mv.addEventListener("error", () => { palco3d.querySelector(".carregando").textContent = "Não deu para abrir o 3D neste aparelho."; });
+      palco3d.appendChild(mv);
+      const aviso = document.createElement("p");
+      aviso.className = "aviso-3d";
+      aviso.textContent = "Modelo 3D aproximado, gerado a partir das fotos do estúdio. Os detalhes reais estão nas fotos.";
+      palco3d.appendChild(aviso);
+    });
+  });
+
   // Página de demonstração: o visualizador abre direto
   document.querySelectorAll(".demo-3d[data-splat]").forEach((el) => abrir3d(el, el.dataset.splat, () => true, el.dataset.oque || "o objeto"));
 
