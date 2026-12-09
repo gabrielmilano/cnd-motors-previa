@@ -123,48 +123,55 @@
 
   /* ---------- 3D (Gaussian Splatting) ----------
      Só quando o carro tem um arquivo .spz/.ply em midia.json. three.js e Spark (World Labs, MIT) são baixados
-     no primeiro clique no botão "3D", nunca antes: a página continua leve para quem só quer ver as fotos. */
+     no primeiro clique no botão "3D", nunca antes: a página continua leve para quem só quer ver as fotos.
+     abrir3d(palco, url, ativo) monta o visualizador dentro de "palco"; ativo() diz se deve desenhar. */
+  async function abrir3d(palco3d, url, ativo = () => true, oq = "o carro") {
+    palco3d.innerHTML = `<p class="carregando">Carregando ${oq} em 3D…</p>`;
+    try {
+      const THREE = await import("three");
+      const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+      const { SparkRenderer, SplatMesh } = await import("@sparkjsdev/spark");
+      const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      const scene = new THREE.Scene();
+      scene.add(new SparkRenderer({ renderer }));
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+      camera.position.set(0, 0.5, 2.6);
+      const splat = new SplatMesh({ url });
+      splat.quaternion.set(1, 0, 0, 0); // splats de celular costumam vir de cabeça para baixo
+      scene.add(splat);
+      const ctl = new OrbitControls(camera, renderer.domElement);
+      Object.assign(ctl, { enableDamping: true, autoRotate: !reduz, autoRotateSpeed: 0.8, minDistance: 0.8, maxDistance: 8, enablePan: false });
+      ctl.addEventListener("start", () => (ctl.autoRotate = false));
+      const ajusta = () => { const w = palco3d.clientWidth, h = palco3d.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+      new ResizeObserver(ajusta).observe(palco3d);
+      palco3d.replaceChildren(renderer.domElement);
+      renderer.domElement.setAttribute("aria-label", `${oq[0].toUpperCase() + oq.slice(1)} em 3D: arraste para girar, role ou pince para aproximar`);
+      renderer.domElement.setAttribute("role", "img");
+      ajusta();
+      renderer.setAnimationLoop(() => { if (ativo()) { ctl.update(); renderer.render(scene, camera); } });
+      palco3d._r3d = renderer; // usado só nos testes automáticos (para fotografar a tela)
+    } catch (err) {
+      palco3d.innerHTML = '<p class="carregando">Não deu para abrir o 3D neste aparelho.</p>';
+      console.warn(err);
+    }
+  }
   document.querySelectorAll(".estudio[data-splat] .bt-3d").forEach((bt) => {
     const el = bt.closest(".estudio");
     let palco3d = null;
-    bt.addEventListener("click", async () => {
+    bt.addEventListener("click", () => {
       const liga = bt.getAttribute("aria-pressed") !== "true";
       bt.setAttribute("aria-pressed", liga);
       el.classList.toggle("modo-3d", liga);
       if (!liga || palco3d) return;
       palco3d = document.createElement("div");
       palco3d.className = "palco-3d";
-      palco3d.innerHTML = '<p class="carregando">Carregando o carro em 3D…</p>';
       el.appendChild(palco3d);
-      try {
-        const THREE = await import("three");
-        const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
-        const { SparkRenderer, SplatMesh } = await import("@sparkjsdev/spark");
-        const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        const scene = new THREE.Scene();
-        scene.add(new SparkRenderer({ renderer }));
-        const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
-        camera.position.set(0, 0.6, 3.2);
-        const splat = new SplatMesh({ url: el.dataset.splat });
-        splat.quaternion.set(1, 0, 0, 0); // splats de celular costumam vir de cabeça para baixo
-        scene.add(splat);
-        const ctl = new OrbitControls(camera, renderer.domElement);
-        Object.assign(ctl, { enableDamping: true, autoRotate: !reduz, autoRotateSpeed: 0.8, minDistance: 1, maxDistance: 8, enablePan: false });
-        ctl.addEventListener("start", () => (ctl.autoRotate = false));
-        const ajusta = () => { const w = palco3d.clientWidth, h = palco3d.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
-        new ResizeObserver(ajusta).observe(palco3d);
-        palco3d.replaceChildren(renderer.domElement);
-        renderer.domElement.setAttribute("aria-label", "Carro em 3D: arraste para girar, role ou pince para aproximar");
-        renderer.domElement.setAttribute("role", "img");
-        ajusta();
-        renderer.setAnimationLoop(() => { if (el.classList.contains("modo-3d")) { ctl.update(); renderer.render(scene, camera); } });
-      } catch (err) {
-        palco3d.innerHTML = '<p class="carregando">Não deu para abrir o 3D neste aparelho. As fotos continuam aqui.</p>';
-        console.warn(err);
-      }
+      abrir3d(palco3d, el.dataset.splat, () => el.classList.contains("modo-3d"));
     });
   });
+  // Página de demonstração: o visualizador abre direto
+  document.querySelectorAll(".demo-3d[data-splat]").forEach((el) => abrir3d(el, el.dataset.splat, () => true, el.dataset.oque || "o objeto"));
 
   /* ---------- Vídeos do YouTube: só a capa até o clique; aí entra o player (sem cookies) já tocando, com som ---------- */
   document.addEventListener("click", (e) => {

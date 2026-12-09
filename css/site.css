@@ -280,3 +280,19 @@ h3.t { font-size: 24px; font-weight: 600; color: var(--luz); margin: 0 0 14px; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(carro), ::view-transition-new(carro) { animation: none; }
 }
+
+/* Vídeos na página do carro: maiores (o vídeo é o carro andando e o som do motor) */
+.videos.grandes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 40px 32px; }
+.videos.grandes.um { grid-template-columns: minmax(0, 1000px); }
+.videos.grandes p { font-size: 19px; margin-top: 14px; }
+.videos.grandes button.yt .play { width: 88px; height: 88px; }
+.videos.grandes button.yt .play svg { width: 34px; height: 34px; }
+
+/* Demonstração do 3D */
+.demo { padding-top: clamp(32px, 5vw, 64px); }
+.demo-tit { font-weight: 300; font-size: clamp(34px, 5vw, 60px); line-height: 1.05; color: var(--luz); margin: 0 0 14px; max-width: 18ch; }
+.demo-3d { position: relative; height: min(72vh, 680px); display: grid; place-items: center; border-radius: 2px; background: radial-gradient(ellipse at 50% 60%, #1b1b1b, var(--preto) 70%); }
+.demo-3d canvas { width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
+.demo-3d .carregando { color: var(--prata); }
+.demo-texto { margin-top: clamp(40px, 6vw, 72px); }
+.demo-texto h2 { font-size: clamp(24px, 2.6vw, 32px); }
