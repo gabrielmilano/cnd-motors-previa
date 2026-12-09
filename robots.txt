@@ -1,0 +1,17 @@
+# Proposta para cndmotors.com.br (hoje o endereço /robots.txt dá erro 404)
+User-agent: *
+Allow: /
+
+# Robôs de busca das IAs: liberados de propósito, para o estoque aparecer nas respostas
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+User-agent: Claude-SearchBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://cndmotors.com.br/sitemap.xml
