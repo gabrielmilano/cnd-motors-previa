@@ -297,6 +297,12 @@
     const DUR = 5000;
     let atual = 0, pausado = false, segurando = false, timer = 0, ini = 0, restante = DUR, x0 = null, dx = 0;
     if (reduz) sec.classList.add("suave");
+    // o feixe de luz usa o próprio recorte do carro como máscara; só baixa quando o carro entra
+    function mascara(v) {
+      const b = v.querySelector(".brilho");
+      if (b && !b.style.maskImage) { const u = `url("${b.dataset.m}")`; b.style.webkitMaskImage = u; b.style.maskImage = u; }
+    }
+    mascara(vagas[0]);
     function vai(i, dir = 1) {
       i = (i + n) % n; if (i === atual) return;
       const de = vagas[atual], para = vagas[i];
@@ -308,6 +314,7 @@
       para.querySelectorAll("img").forEach((im) => (im.loading = "eager"));
       legs[atual].hidden = true; legs[i].hidden = false; legs[i].classList.remove("on"); void legs[i].offsetWidth; legs[i].classList.add("on");
       atual = i; cont.textContent = i + 1; ver.href = para.href;
+      mascara(para);
       vagas[(i + 1) % n].querySelector("img").loading = "eager"; // já baixa o próximo
       reinicia();
     }

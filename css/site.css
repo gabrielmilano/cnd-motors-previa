@@ -353,7 +353,6 @@ h3.t { font-size: 24px; font-weight: 600; color: var(--luz); margin: 0 0 14px; }
 .vaga.sai-esq { transform: translateX(-60%); }
 .vaga.sai-dir { transform: translateX(60%); }
 .pista.arrastando .vaga.on { transition: none; }
-.desfile.suave .vaga { transform: none !important; transition: opacity .8s ease; }
 .desfile-pe { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 20px 32px; padding-top: 18px; padding-bottom: 8px; }
 .legendas { min-height: 150px; }
 .leg-desfile p { margin: 0; }
@@ -501,3 +500,34 @@ section.desfile { padding-bottom: 0; }
 .leg-desfile { grid-area: 1 / 1; }
 .leg-desfile[hidden] { display: block !important; visibility: hidden; }
 @media (max-width: 760px) { .pista { width: 100%; max-height: none; } }
+
+/* Desfile no estúdio da CND: o teto de luminárias hexagonais acende ao abrir a página, o piso reflete o carro
+   e um feixe de luz passa pela pintura quando cada carro chega. */
+.desfile { --teto: clamp(20px, 9svh - 24px, 96px); padding-top: var(--teto); isolation: isolate;
+  background: radial-gradient(ellipse 60% 34% at 50% 70%, #1b1b1b, transparent 72%), var(--preto); }
+.pista { max-height: calc(100svh - 72px - 260px - var(--teto)); }
+.teto { position: absolute; z-index: -1; top: 0; left: 50%; translate: -50% 0; width: max(100%, 980px); height: auto; aspect-ratio: 1600 / 360;
+  fill: none; stroke: #f4f7fa; stroke-linejoin: round; opacity: .42; filter: drop-shadow(0 0 5px rgba(235, 242, 255, .55));
+  -webkit-mask-image: linear-gradient(#000 10%, rgba(0, 0, 0, .55) 45%, transparent 82%), linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 10%, rgba(0, 0, 0, .55) 45%, transparent 82%), linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-composite: intersect; }
+.teto path { animation: acende 1.5s var(--d) both; }
+@keyframes acende { 0% { opacity: 0; } 9% { opacity: .9; } 14% { opacity: .08; } 22% { opacity: 1; } 27% { opacity: .35; } 36%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .teto path { animation: acende-suave 1s var(--d) both; } }
+@keyframes acende-suave { from { opacity: 0; } }
+/* piso de estúdio: o carro reflete embaixo. Os pneus de todos os recortes tocam o chão a 470 de 525 px,
+   então o reflexo sobe 2 x 55/525 = 21% da altura para encostar no pneu. */
+.vaga img { -webkit-box-reflect: below -21% linear-gradient(transparent 62%, rgba(255, 255, 255, .3)); }
+.desfile-pe { position: relative; z-index: 3; }
+/* feixe de luz recortado no formato do carro */
+.vaga .brilho { position: absolute; bottom: 0; left: 50%; translate: -50% 0; width: min(100%, 1150px); max-height: 100%; aspect-ratio: 8 / 3; pointer-events: none;
+  background: linear-gradient(102deg, transparent 40%, rgba(255, 255, 255, .35) 46%, #fff 50%, rgba(255, 255, 255, .35) 54%, transparent 60%) 130% 0 / 320% 100% no-repeat; mix-blend-mode: overlay; }
+.vaga .brilho { visibility: hidden; -webkit-mask-position: 50% 100%; mask-position: 50% 100%; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.vaga.on .brilho[style] { visibility: visible; animation: varre 1.7s .85s cubic-bezier(.45, 0, .2, 1) both; }
+@keyframes varre { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+/* com "reduzir movimento": em vez de atravessar a tela, o carro chega num deslize curto */
+.desfile.suave .vaga { transform: none; transition: opacity .9s ease, transform 1.5s cubic-bezier(.2, .7, .2, 1); }
+.desfile.suave .vaga.entra-dir { transform: translateX(6%); transition: none; }
+.desfile.suave .vaga.entra-esq { transform: translateX(-6%); transition: none; }
+.desfile.suave .vaga.sai-esq { transform: translateX(-6%); }
+.desfile.suave .vaga.sai-dir { transform: translateX(6%); }
+@media (max-width: 760px) { .desfile { --teto: 44px; } .teto { opacity: .42; } }
