@@ -106,7 +106,12 @@
     desenha();
   }
   // transição de elemento compartilhado: a foto clicada vira o palco da página do carro
-  document.addEventListener("click", (e) => { const a = e.target.closest(".lista a"); if (a) a.querySelector("img").style.viewTransitionName = "carro"; });
+  // (o nome tem que ser único na página: tira da foto do palco antes de dar à miniatura clicada)
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest(".lista a"); if (!a) return;
+    document.querySelectorAll("img").forEach((im) => { if (im.style.viewTransitionName) im.style.viewTransitionName = "none"; });
+    a.querySelector("img").style.viewTransitionName = "carro";
+  });
 
   /* ---------- Detalhes: cada item do anúncio mostra a foto daquilo ---------- */
   const detLista = document.getElementById("det-lista");
